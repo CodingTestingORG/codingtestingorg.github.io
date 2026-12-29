@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TypeForge Typing Trainer</title>
+<meta name="claude:search" content="A typing speed trainer with timed or word-count tests. It has an instant-death switch, a look-ahead mode that hides the current word, weak-key drills, an on-screen keyboard and speed and accuracy results.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f6;--card:#fff;--ink:#14213d;--mute:#6c7890;--line:#d8deea;--acc:#2f55d4;--bad:#c4293b;--badbg:#fde4e8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1522;--card:#182133;--ink:#e8edf8;--mute:#8793ac;--line:#2b374f;--acc:#7d9bff;--bad:#ff6b7a;--badbg:#421c26;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1522;--card:#182133;--ink:#e8edf8;--mute:#8793ac;--line:#2b374f;--acc:#7d9bff;--bad:#ff6b7a;--badbg:#421c26;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 'IBM Plex Sans',system-ui,sans-serif;padding:20px 14px 72px}
+#hist{position:fixed;right:12px;bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:flex-end;gap:8px;z-index:5}
+#histPanel{width:min(340px,calc(100vw - 24px));max-height:70vh;overflow:auto;box-shadow:0 8px 28px rgba(0,0,0,.25)}
+#histPanel svg{width:100%;display:block;margin-bottom:10px;fill:var(--acc)}
+#histPanel polyline{fill:none;stroke:var(--acc);stroke-width:2}
+#histPanel text{fill:var(--mute);font-size:10px}
+#histPanel .f{fill:var(--bad)}
+#histPanel table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#histPanel td,#histPanel th{padding:4px;border-top:1px solid var(--line);text-align:left}
+#histPanel button{background:none;border:1px solid var(--line);border-radius:8px;padding:4px 12px;margin-top:10px}
+main{max-width:880px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+header{display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:8px}
+h1{font-size:28px;letter-spacing:-.02em;line-height:1.2}
+header p,#tip{color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+summary{cursor:pointer;font-weight:700}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.lab{color:var(--mute);font-size:12px;margin-bottom:3px}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:none;padding:5px 11px}
+.seg button[aria-pressed="true"]{background:var(--acc);color:var(--card);font-weight:500}
+.sw{display:flex;align-items:center;gap:8px;background:none;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.sw i{width:26px;height:16px;border-radius:9px;background:var(--line);position:relative}
+.sw i::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .15s}
+.sw[aria-checked="true"]{border-color:var(--acc)}
+.sw[aria-checked="true"] i{background:var(--acc)}
+.sw[aria-checked="true"] i::after{left:12px}
+.sw.death[aria-checked="true"]{border-color:var(--bad);color:var(--bad);background:var(--badbg);font-weight:700}
+.sw.death[aria-checked="true"] i{background:var(--bad)}
+textarea{width:100%;margin-top:12px;min-height:70px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;color:var(--mute)}
+.stats b{display:block;font-size:26px;color:var(--ink);font-variant-numeric:tabular-nums}
+#result{border:2px solid var(--acc)}
+#result.fail{border-color:var(--bad)}
+#result h2{font-size:19px;margin-bottom:10px}
+#result p{margin:10px 0}
+.go{background:var(--acc);color:var(--card);border:0;border-radius:8px;padding:8px 18px;font-weight:700}
+#type{position:relative;cursor:text;padding:22px}
+#type.danger{border:2px solid var(--bad)}
+#in{position:absolute;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px}
+#words{position:relative;display:flex;flex-wrap:wrap;align-content:flex-start;column-gap:.7em;height:calc(5.4em + 6px);overflow:hidden;font-family:'IBM Plex Mono',ui-monospace,monospace;color:var(--mute);user-select:none}
+#type:not(:focus-within) #words{opacity:.55}
+.w{line-height:1.8;border-bottom:2px solid transparent;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+.w.cur{border-bottom-color:var(--acc)}
+.w.bad{border-bottom-color:var(--bad)}
+.w.gone{background:var(--bg);border-radius:4px}
+.ok,.tp{color:var(--ink)}
+.no{color:var(--bad);background:var(--badbg)}
+.hid{color:transparent}
+.car{box-shadow:-2px 0 0 var(--acc)}
+.end span:last-child{box-shadow:2px 0 0 var(--acc)}
+#tip{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:12px}
+#tip button{background:none;border:1px solid var(--line);border-radius:8px;padding:5px 14px;color:var(--ink)}
+#kb{display:grid;gap:5px;justify-content:center}
+#kb div{display:flex;justify-content:center;gap:5px}
+#kb b{width:min(7.6vw,42px);height:38px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);border-bottom-width:3px;border-radius:7px;font:600 14px 'IBM Plex Mono',monospace}
+#kb .sp{width:min(60vw,280px)}
+#kb .next{background:var(--acc);border-color:var(--acc);color:var(--card)}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>TypeForge</h1><p>Train speed, accuracy and reading ahead.</p></div>
+  <b id="best"></b>
+</header>
+<details class="card" open>
+  <summary>Practice settings</summary>
+  <div id="seg" class="row"></div>
+  <div id="sw" class="row"></div>
+  <textarea id="custom" aria-label="Your own practice text" placeholder="Paste your own practice text here, then click the typing box." hidden></textarea>
+</details>
+<div class="stats">
+  <div><span id="leftLab"></span><b id="left"></b></div>
+  <div>Speed (WPM)<b id="wpm"></b></div>
+  <div>Accuracy<b id="acc"></b></div>
+  <div>Errors<b id="err"></b></div>
+</div>
+<section id="result" class="card" aria-live="polite" hidden></section>
+<section id="type" class="card">
+  <input id="in" aria-label="Type here" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+  <div id="words"></div>
+  <div id="tip"><span id="hint"></span><button id="restart">Restart</button></div>
+</section>
+<div id="kb" aria-hidden="true"></div>
+</main>
+<aside id="hist">
+  <div id="histPanel" class="card" hidden></div>
+  <button id="histBtn" class="go" aria-expanded="false" aria-controls="histPanel">History</button>
+</aside>
+<script>
+const $=id=>document.getElementById(id), inp=$('in'), box=$('words');
+const EASY='the of and to in is you that it he was for on are as with his they at be this have from or one had by word but not what all were we when your can said there use an each which she do how their if will up other about out many then them these so some her would make like him into time has look two more write go see number no way could people my than first water been call who oil its now find long down day did get come made may part'.split(' ');
+const HARD='rhythm necessary accommodate mischievous conscience phenomenon bureaucracy questionnaire entrepreneur synchronize pneumonia juxtapose liaison maintenance occurrence privilege vacuum awkward jeopardy quarantine labyrinth symmetry architecture hierarchy exaggerate knowledge separately definitely environment parallel algorithm database frequency'.split(' ');
+const CODE='const let var => === != && || {} () [] return; if(x) for(i=0; i++) main() <div> </div> #include <stdio.h> printf("%d"); console.log(x); arr[i] x+=1; null true false SELECT * FROM WHERE $name echo int float'.split(' ');
+const SEG={mode:['Test type',{time:'Timed',words:'Word count'}],time:['Seconds',[15,30,60,120]],count:['Words',[10,25,50,100]],set:['Text',{easy:'Common',hard:'Hard',code:'Code',weak:'Weak keys',custom:'My text'}],look:['Look ahead (hidden words)',{0:'Off',1:'Current',2:'Current + next'}],floor:['Minimum WPM',{0:'Off',20:'20',40:'40',60:'60'}],size:['Text size',{20:'Small',26:'Medium',32:'Large'}]};
+const SW={death:'Instant death',stop:'Stop on error',noback:'No backspace',punct:'Punctuation',nums:'Numbers',blind:'Blind mode',sound:'Key sounds',kb:'Keyboard guide',live:'Live stats'};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const S=Object.assign({mode:'time',time:30,count:25,set:'easy',look:0,floor:0,size:26,death:0,stop:0,noback:0,punct:0,nums:0,blind:0,sound:0,kb:1,live:1},load('tf-set',{}));
+const best=load('tf-best',{}), weak=load('tf-weak',{}), runs=load('tf-history',[]);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const norm=s=>s.replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-');
+const pick=a=>a[Math.random()*a.length|0];
+const key=()=>[S.mode,S.mode==='time'?S.time:S.count,S.set,S.look,S.death].join('-');
+let words,done,idx,prev,t0,t1,timer,over,keys,hits,errs,good,miss,cap,audio;
+$('custom').value=load('tf-text','');
+
+function gen(n){
+  const own=S.set==='custom'?norm($('custom').value).trim().split(/\s+/).filter(Boolean):[];
+  let pool=S.set==='hard'?HARD:S.set==='code'?CODE:EASY;
+  if(S.set==='weak'){
+    const top=Object.entries(weak).filter(e=>/^[a-z]$/.test(e[0])).sort((a,b)=>b[1]-a[1]).slice(0,4).map(e=>e[0]);
+    const found=EASY.concat(HARD).filter(w=>top.some(c=>w.includes(c)));
+    if(found.length) pool=found;
+  }
+  for(let i=0;i<n;i++){
+    if(own.length){words.push(own[words.length%own.length]);continue}
+    let w=pick(pool);
+    if(S.set!=='code'){
+      if(S.nums&&Math.random()<.15) w=String(Math.random()*1000|0);
+      if(S.punct){
+        if(cap){w=w[0].toUpperCase()+w.slice(1);cap=false}
+        if(Math.random()<.2){const m=pick([',','.','?','!',';']);w+=m;cap='.?!'.includes(m)}
+      }
+    }
+    words.push(w);
+  }
+}
+function wordHTML(i){
+  const w=words[i], t=i<idx?done[i]:i===idx?prev:'';
+  const gone=!!t0&&!over&&((i===idx&&S.look>0&&miss<3)||(i===idx+1&&S.look===2));
+  const cur=i===idx&&!over;
+  let h='';
+  for(let j=0;j<Math.max(w.length,t.length);j++){
+    const typed=j<t.length;
+    let c=typed?(S.blind&&!over?'tp':t[j]===w[j]?'ok':'no'):gone?'hid':'';
+    if(cur&&j===t.length) c+=' car';
+    h+=`<span class="${c}">${esc(gone&&typed?t[j]:w[j]??t[j])}</span>`;
+  }
+  const bad=i<idx&&t!==w&&(!S.blind||over);
+  return `<div class="w${cur?' cur':''}${cur&&t.length>=w.length?' end':''}${gone?' gone':''}${bad?' bad':''}">${h}</div>`;
+}
+function scroll(){
+  const el=box.children[Math.min(idx,words.length-1)];
+  box.scrollTop=el.offsetTop-box.children[0].offsetTop-box.children[0].offsetHeight;
+}
+function draw(){box.innerHTML=words.map((w,i)=>wordHTML(i)).join('');scroll()}
+function paint(i){if(box.children[i]) box.children[i].outerHTML=wordHTML(i)}
+
+const secs=()=>t0?((over?t1:performance.now())-t0)/1000:0;
+function wpm(){
+  const s=secs(); if(s<.5) return 0;
+  const part=[...prev].filter((c,i)=>c===words[idx]?.[i]).length;
+  return Math.round((good+part)/5/(s/60));
+}
+const accuracy=()=>keys?Math.round(hits/keys*100):100;
+function stats(){
+  const show=S.live||over;
+  $('leftLab').textContent=S.mode==='time'?'Time left (s)':'Words done';
+  $('left').textContent=S.mode==='time'?Math.max(0,Math.ceil(S.time-secs())):idx+'/'+words.length;
+  $('wpm').textContent=show?wpm():'–';
+  $('acc').textContent=show?accuracy()+'%':'–';
+  $('err').textContent=show?errs:'–';
+  $('best').textContent='Best for these settings: '+(best[key()]||0)+' WPM';
+}
+function kbd(){
+  $('kb').hidden=!S.kb;
+  const next=S.look||over?'':(words[idx][prev.length]||' ').toLowerCase();
+  $('kb').innerHTML=['1234567890','qwertyuiop','asdfghjkl;','zxcvbnm,./',' '].map(r=>'<div>'+[...r].map(c=>`<b class="${c===next?'next':''}${c===' '?' sp':''}">${c===' '?'space':c}</b>`).join('')+'</div>').join('');
+}
+function beep(bad){
+  if(!S.sound) return;
+  try{
+    audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+    const o=audio.createOscillator(), g=audio.createGain();
+    o.frequency.value=bad?160:620; g.gain.value=bad?.12:.04;
+    o.connect(g); g.connect(audio.destination);
+    o.start(); o.stop(audio.currentTime+(bad?.15:.03));
+  }catch(e){}
+}
+function panel(){
+  $('seg').innerHTML=Object.entries(SEG).filter(([k])=>!(k==='time'&&S.mode!=='time')&&!(k==='count'&&S.mode!=='words')).map(([k,[name,o]])=>{
+    const list=Array.isArray(o)?o.map(v=>[v,v]):Object.entries(o);
+    return `<div><div class="lab">${name}</div><div class="seg">${list.map(([v,t])=>`<button data-k="${k}" data-v="${v}" aria-pressed="${S[k]==v}">${t}</button>`).join('')}</div></div>`;
+  }).join('');
+  $('sw').innerHTML=Object.entries(SW).map(([k,name])=>`<button class="sw ${k}" role="switch" data-k="${k}" aria-checked="${!!S[k]}"><i></i>${name}</button>`).join('');
+  $('custom').hidden=S.set!=='custom';
+}
+function reset(){
+  clearInterval(timer);
+  words=[];done=[];idx=0;prev='';t0=t1=0;over=false;keys=hits=errs=good=miss=0;cap=!!S.punct;
+  gen(S.mode==='words'?S.count:60);
+  inp.value='';
+  $('result').hidden=true;
+  $('type').classList.toggle('danger',!!S.death);
+  box.style.fontSize=S.size+'px';
+  $('hint').textContent=(S.look?'Memorise the next word before you press space. 3 misses reveal a hidden word. ':'Click the text and start typing. ')+'Press Tab or Esc to restart.';
+  panel();draw();stats();kbd();
+}
+function start(){
+  t0=performance.now();
+  timer=setInterval(()=>{
+    if(S.mode==='time'&&secs()>=S.time) return end();
+    if(S.floor&&secs()>5&&wpm()<S.floor) return end('Too slow: you dropped below '+S.floor+' WPM');
+    stats();
+  },100);
+}
+function end(reason){
+  if(over) return;
+  t1=performance.now();over=true;clearInterval(timer);
+  const speed=wpm(), time=secs();
+  let note='';
+  if(!reason&&speed>(best[key()]||0)){best[key()]=speed;save('tf-best',best);note=' New personal best!'}
+  if(keys>=5){
+    runs.push({s:speed,a:accuracy(),f:reason?1:0,m:(S.mode==='time'?S.time+' s':S.count+' words')+', '+SEG.set[1][S.set]});
+    if(runs.length>30) runs.shift();
+    save('tf-history',runs);showHistory();
+  }
+  const raw=time<.5?0:Math.round(keys/5/(time/60));
+  const top=Object.entries(weak).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,n])=>esc(k===' '?'space':k)+' ('+n+')').join(', ');
+  const cells=[['Speed (WPM)',speed],['Raw WPM',raw],['Accuracy',accuracy()+'%'],['Errors',errs],['Time (s)',time.toFixed(1)]];
+  $('result').innerHTML=`<h2>${reason||'Test complete.'}${note}</h2><div class="stats">${cells.map(([a,b])=>`<div>${a}<b>${b}</b></div>`).join('')}</div><p>Your most missed keys so far: ${top||'none yet'}. Choose “Weak keys” under Text to drill them.</p><button class="go" id="again">Try again (Enter)</button>`;
+  $('result').className='card'+(reason?' fail':'');
+  $('result').hidden=false;
+  draw();stats();kbd();
+}
+function missed(c){c=c.toLowerCase();weak[c]=(weak[c]||0)+1;save('tf-weak',weak)}
+function die(got,want){
+  const name=c=>c===' '?'space':esc(c);
+  end(`Instant death! You pressed “${name(got)}” instead of “${name(want)}”.`);
+}
+function nextWord(typed,space){
+  done[idx]=typed;
+  if(typed===words[idx]) good+=typed.length+space;
+  idx++;miss=0;prev='';
+  if(idx>=words.length) return end();
+  if(S.mode==='time'&&words.length-idx<30){
+    const n=words.length;gen(30);
+    box.insertAdjacentHTML('beforeend',words.slice(n).map((w,i)=>wordHTML(n+i)).join(''));
+  }
+}
+inp.addEventListener('input',()=>{
+  if(over){inp.value='';return}
+  if(S.mode==='time'&&t0&&secs()>=S.time) return end();
+  const v=norm(inp.value), from=idx;
+  let same=0;
+  while(same<prev.length&&same<v.length&&prev[same]===v[same]) same++;
+  if(S.noback&&same<prev.length){inp.value=prev;return}
+  let cur=v.slice(0,same);
+  for(const ch of v.slice(same)){
+    if(over) break;
+    const w=words[idx];
+    if(ch===' '){
+      if(!cur) continue;
+      if(!t0) start();
+      keys++;
+      if(cur===w){hits++;beep(0)}
+      else{
+        const want=w[cur.length]||' ';
+        errs++;missed(want);beep(1);
+        if(S.death){prev=cur;return die(ch,want)}
+        if(S.stop){miss++;continue}
+      }
+      nextWord(cur,1);cur='';
+    }else{
+      if(!t0) start();
+      keys++;
+      const want=w[cur.length]||' ';
+      if(ch===want){hits++;beep(0)}
+      else{
+        errs++;miss++;missed(want);beep(1);
+        if(S.death){prev=cur+ch;return die(ch,want)}
+        if(S.stop) continue;
+      }
+      cur+=ch;
+    }
+  }
+  if(over) return;
+  prev=cur;
+  if(inp.value!==cur) inp.value=cur;
+  if(S.mode==='words'&&idx===words.length-1&&cur===words[idx]) return nextWord(cur,0);
+  for(let i=from;i<=idx+1;i++) paint(i);
+  scroll();stats();kbd();
+});
+inp.addEventListener('paste',e=>e.preventDefault());
+inp.addEventListener('drop',e=>e.preventDefault());
+document.addEventListener('keydown',e=>{
+  if(e.target.id==='custom') return;
+  const typing=e.target===inp;
+  if(e.key==='Escape'||(typing&&e.key==='Tab'&&!e.shiftKey)||(typing&&over&&e.key==='Enter')){e.preventDefault();reset();inp.focus()}
+  else if(typing&&(e.key.startsWith('Arrow')||e.key==='Home')) e.preventDefault();
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(b&&b.dataset.k){
+    const k=b.dataset.k;
+    if(k in SW) S[k]=S[k]?0:1;
+    else S[k]=typeof S[k]==='number'?+b.dataset.v:b.dataset.v;
+    save('tf-set',S);reset();
+    if(matchMedia('(pointer:fine)').matches) inp.focus();
+  }else if(b&&(b.id==='restart'||b.id==='again')){reset();inp.focus()}
+  else if(e.target.closest('#type')) inp.focus();
+});
+$('custom').addEventListener('change',()=>{save('tf-text',$('custom').value);reset()});
+function chart(label,vals,fail,lo,hi){
+  const x=i=>vals.length<2?162:30+i*264/(vals.length-1), y=v=>66-(v-lo)/(hi-lo)*60;
+  return `<div class="lab">${label}</div><svg viewBox="0 0 300 72" role="img" aria-label="${label}"><text x="0" y="9">${hi}</text><text x="0" y="69">${lo}</text><polyline points="${vals.map((v,i)=>x(i)+','+y(v)).join(' ')}"/>${vals.map((v,i)=>`<circle class="${fail[i]?'f':''}" cx="${x(i)}" cy="${y(v)}" r="3"><title>${v}</title></circle>`).join('')}</svg>`;
+}
+function showHistory(){
+  $('histBtn').textContent='History ('+runs.length+')';
+  if(!runs.length){$('histPanel').innerHTML='<p>Finish a run to see your graphs. Runs under 5 key presses are not saved.</p>';return}
+  const s=runs.map(r=>r.s), a=runs.map(r=>r.a), f=runs.map(r=>r.f);
+  const avg=v=>Math.round(v.reduce((t,n)=>t+n,0)/v.length);
+  $('histPanel').innerHTML=`<p><b>Last ${runs.length} runs</b><br>Average ${avg(s)} WPM and ${avg(a)}% accuracy. Best ${Math.max(...s)} WPM. Red dots are failed runs.</p>`
+    +chart('Score (WPM)',s,f,0,Math.max(10,...s))
+    +chart('Accuracy (%)',a,f,Math.max(0,Math.floor(Math.min(...a)/10)*10-10),100)
+    +`<table><tr><th>Latest tests</th><th>WPM</th><th>Accuracy</th></tr>${runs.slice(-5).reverse().map(r=>`<tr><td>${r.m}${r.f?' (failed)':''}</td><td>${r.s}</td><td>${r.a}%</td></tr>`).join('')}</table><button id="histClear">Clear history</button>`;
+}
+$('histBtn').addEventListener('click',()=>{
+  const p=$('histPanel');p.hidden=!p.hidden;
+  $('histBtn').setAttribute('aria-expanded',!p.hidden);
+});
+$('histPanel').addEventListener('click',e=>{
+  if(e.target.id!=='histClear') return;
+  if(e.target.dataset.sure){runs.length=0;save('tf-history',runs);showHistory()}
+  else{e.target.dataset.sure=1;e.target.textContent='Click again to clear'}
+});
+showHistory();
+reset();
+if(matchMedia('(pointer:fine)').matches) inp.focus();
+</script>
+</body>
+</html>
