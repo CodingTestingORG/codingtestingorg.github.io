@@ -53,6 +53,8 @@ textarea{width:100%;margin-top:12px;min-height:70px;padding:10px;border:1px soli
 #result h2{font-size:19px;margin-bottom:10px}
 #result p{margin:10px 0}
 .go{background:var(--acc);color:var(--card);border:0;border-radius:8px;padding:8px 18px;font-weight:700}
+.flash{animation:flash .5s}
+@keyframes flash{from{background:var(--badbg)}}
 #type{position:relative;cursor:text;padding:22px}
 #type.danger{border:2px solid var(--bad)}
 #in{position:absolute;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px}
@@ -111,7 +113,7 @@ const $=id=>document.getElementById(id), inp=$('in'), box=$('words');
 const EASY='the of and to in is you that it he was for on are as with his they at be this have from or one had by word but not what all were we when your can said there use an each which she do how their if will up other about out many then them these so some her would make like him into time has look two more write go see number no way could people my than first water been call who oil its now find long down day did get come made may part'.split(' ');
 const HARD='rhythm necessary accommodate mischievous conscience phenomenon bureaucracy questionnaire entrepreneur synchronize pneumonia juxtapose liaison maintenance occurrence privilege vacuum awkward jeopardy quarantine labyrinth symmetry architecture hierarchy exaggerate knowledge separately definitely environment parallel algorithm database frequency'.split(' ');
 const CODE='const let var => === != && || {} () [] return; if(x) for(i=0; i++) main() <div> </div> #include <stdio.h> printf("%d"); console.log(x); arr[i] x+=1; null true false SELECT * FROM WHERE $name echo int float'.split(' ');
-const SEG={mode:['Test type',{time:'Timed',words:'Word count'}],time:['Seconds',[15,30,60,120]],count:['Words',[10,25,50,100]],set:['Text',{easy:'Common',hard:'Hard',code:'Code',weak:'Weak keys',custom:'My text'}],look:['Look ahead (hidden words)',{0:'Off',1:'Current',2:'Current + next'}],floor:['Minimum WPM',{0:'Off',20:'20',40:'40',60:'60'}],size:['Text size',{20:'Small',26:'Medium',32:'Large'}]};
+const SEG={mode:['Test type',{time:'Timed',words:'Word count'}],time:['Seconds',[15,30,60,120]],count:['Words',[10,25,50,100]],set:['Text',{easy:'Common',hard:'Hard',rare:'Rare',big:'English 450k',code:'Code',weak:'Weak keys',custom:'My text'}],look:['Look ahead (hidden words)',{0:'Off',1:'Current',2:'Current + next'}],floor:['Minimum WPM',{0:'Off',20:'20',40:'40',60:'60'}],size:['Text size',{20:'Small',26:'Medium',32:'Large'}]};
 const SW={death:'Instant death',stop:'Stop on error',noback:'No backspace',punct:'Punctuation',nums:'Numbers',blind:'Blind mode',sound:'Key sounds',kb:'Keyboard guide',live:'Live stats'};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -121,12 +123,26 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const norm=s=>s.replace(/[’‘]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-');
 const pick=a=>a[Math.random()*a.length|0];
 const key=()=>[S.mode,S.mode==='time'?S.time:S.count,S.set,S.look,S.death].join('-');
-let words,done,idx,prev,t0,t1,timer,over,keys,hits,errs,good,miss,cap,audio;
+let words,done,idx,prev,t0,t1,timer,over,keys,hits,errs,good,miss,cap,audio,lock=0,big,loading;
 $('custom').value=load('tf-text','');
 
+const RARE='sesquipedalian defenestration petrichor susurrus limerence syzygy quixotic obfuscate perspicacious lugubrious pulchritude mellifluous ineffable peregrinate verisimilitude crepuscular tintinnabulation absquatulate bloviate discombobulate ebullient flibbertigibbet inchoate kerfuffle logorrhea mendacious obsequious penumbra quotidian recalcitrant taradiddle vicissitude widdershins xylography yclept abecedarian brobdingnagian deliquesce eleemosynary fustigate gallimaufry hebetude jejune kakistocracy lachrymose nudiustertian opsimath palimpsest quidnunc rodomontade sciolist tergiversate ultracrepidarian velleity wamble zymurgy anfractuous borborygmus catawampus effulgent frisson gloaming halcyon imbroglio lissome mizzle nescient pandiculation apricity ataraxia bibliopole cromulent'.split(' ');
+const LIST='https://raw.githubusercontent.com/dwyl/english-words/20f5cc9b3f0ccc8ce45d814c532b7c2031bba31c/words.txt';
+function loadBig(){
+  if(loading) return;
+  loading=true;
+  fetch(LIST).then(r=>{if(!r.ok) throw 0;return r.text()}).then(t=>{
+    big=t.toLowerCase().split(/\s+/).filter(w=>/^[a-z'-]+$/.test(w));
+    loading=false;
+    if(S.set==='big'&&!t0) reset();
+  }).catch(()=>{
+    loading=false;
+    if(S.set==='big') $('hint').textContent='The 450k list could not load here. It needs internet and works on your own site. Showing common words.';
+  });
+}
 function gen(n){
   const own=S.set==='custom'?norm($('custom').value).trim().split(/\s+/).filter(Boolean):[];
-  let pool=S.set==='hard'?HARD:S.set==='code'?CODE:EASY;
+  let pool=S.set==='hard'?HARD:S.set==='code'?CODE:S.set==='rare'?RARE:S.set==='big'&&big?big:EASY;
   if(S.set==='weak'){
     const top=Object.entries(weak).filter(e=>/^[a-z]$/.test(e[0])).sort((a,b)=>b[1]-a[1]).slice(0,4).map(e=>e[0]);
     const found=EASY.concat(HARD).filter(w=>top.some(c=>w.includes(c)));
@@ -215,6 +231,7 @@ function reset(){
   box.style.fontSize=S.size+'px';
   $('hint').textContent=(S.look?'Memorise the next word before you press space. 3 misses reveal a hidden word. ':'Click the text and start typing. ')+'Press Tab or Esc to restart.';
   panel();draw();stats();kbd();
+  if(S.set==='big'&&!big){$('hint').textContent='Loading the English 450k list…';loadBig()}
 }
 function start(){
   t0=performance.now();
@@ -246,7 +263,11 @@ function end(reason){
 function missed(c){c=c.toLowerCase();weak[c]=(weak[c]||0)+1;save('tf-weak',weak)}
 function die(got,want){
   const name=c=>c===' '?'space':esc(c);
-  end(`Instant death! You pressed “${name(got)}” instead of “${name(want)}”.`);
+  end('Instant death');
+  reset();
+  lock=performance.now()+400;
+  $('hint').innerHTML=`You pressed “${name(got)}” instead of “${name(want)}”. Restarted.`;
+  const t=$('type');t.classList.remove('flash');void t.offsetWidth;t.classList.add('flash');
 }
 function nextWord(typed,space){
   done[idx]=typed;
@@ -259,7 +280,7 @@ function nextWord(typed,space){
   }
 }
 inp.addEventListener('input',()=>{
-  if(over){inp.value='';return}
+  if(over||performance.now()<lock){inp.value='';return}
   if(S.mode==='time'&&t0&&secs()>=S.time) return end();
   const v=norm(inp.value), from=idx;
   let same=0;
